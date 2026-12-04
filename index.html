@@ -116,7 +116,7 @@
     <!-- Campo RUT (Solo visible/activo en Retiro) -->
     <div class="input-group" id="groupRut">
       <label for="inputRut">RUT de la Persona:</label>
-      <input type="text" inputmode="numeric" id="inputRut" placeholder="Ej: 123456789 o -11 para K" disabled autocomplete="off">
+      <input type="text" inputmode="numeric" id="inputRut" placeholder="Ej: 123456789 o -11 para K (7 dígitos con 0 inicial)" autocomplete="off">
     </div>
 
     <!-- Botón Guardar -->
@@ -165,7 +165,7 @@
       inputEquipo.value = "";
       inputRut.value = "";
       inputEquipo.disabled = false;
-      inputRut.disabled = true;
+      inputRut.disabled = false;
       btnGuardar.innerText = "💾 Guardar Registro";
 
       if (modoActual === "retiro") {
@@ -184,7 +184,10 @@
       return str ? str.trim().toUpperCase() : "";
     }
 
-    // Función para formatear RUT chileno automáticamente mientras se escribe
+    // Formateo de RUT chileno:
+    // - 8 dígitos con K: 1004986011 -> 10.049.860-11
+    // - 7 dígitos con K (anteponiendo 0): 0907575811 -> 9.075.758-11
+    // - Terminados en 1-1: 208148311 -> 20.814.831-1
     function formatearRutChileno(valor) {
       let limpio = valor.toUpperCase().replace(/[^0-9K]/g, "");
       if (limpio === "") return "";
@@ -192,12 +195,16 @@
       let cuerpo = "";
       let dv = "";
       
-      if (limpio.endsWith("11") && limpio.length > 3) {
+      if (limpio.endsWith("11") && limpio.length === 10) {
         cuerpo = limpio.slice(0, -2);
         dv = "11";
       } else {
         cuerpo = limpio.slice(0, -1);
         dv = limpio.slice(-1);
+      }
+
+      if (cuerpo.length === 8 && cuerpo.startsWith("0")) {
+        cuerpo = cuerpo.slice(1);
       }
       
       if (limpio.length === 1 || (limpio.length === 2 && dv === "11")) {
@@ -214,28 +221,48 @@
       return cuerpoFormateado + "-" + dv;
     }
 
+    function actualizarEstadoBoton() {
+      const valEquipo = limpiarTexto(inputEquipo.value);
+      const valRut = limpiarTexto(inputRut.value);
+
+      if (modoActual === "retiro") {
+        btnGuardar.disabled = (valEquipo === "" || valRut === "");
+      } else {
+        btnGuardar.disabled = (valEquipo === "");
+      }
+    }
+
     inputRut.addEventListener("input", function() {
       let valorActual = inputRut.value;
       inputRut.value = formatearRutChileno(valorActual);
+      actualizarEstadoBoton();
+    });
 
+    // Permite tocar la casilla RUT directamente sin haber presionado Enter en Equipo
+    inputRut.addEventListener("focus", function() {
       if (modoActual === "retiro") {
-        btnGuardar.disabled = (inputRut.value.trim() === "");
+        const valEquipo = limpiarTexto(inputEquipo.value);
+        if (valEquipo !== "") {
+          inputEquipo.value = valEquipo;
+          statusBox.innerText = "Paso 2: Ingresa tu RUT (si termina en K usa -11, 7 dígitos con 0 inicial)";
+          statusBox.className = "status status-step2";
+        } else {
+          statusBox.innerText = "Falta equipo";
+          statusBox.className = "status danger";
+          inputEquipo.focus();
+        }
       }
     });
 
     function procesarEquipoRetiro() {
-      if (inputEquipo.disabled) return;
       const val = limpiarTexto(inputEquipo.value);
       if (val !== "") {
         inputEquipo.value = val;
-        inputEquipo.disabled = true;
         inputRut.disabled = false;
         inputRut.focus();
-        statusBox.innerText = "Paso 2: Ingresa tu RUT (si termina en K usa -11)";
+        statusBox.innerText = "Paso 2: Ingresa tu RUT (si termina en K usa -11, 7 dígitos con 0 inicial)";
         statusBox.className = "status status-step2";
-        if (inputRut.value.trim() !== "") {
-          btnGuardar.disabled = false;
-        }
+        actualizarEstadoBoton();
       } else {
         statusBox.innerText = "Falta equipo";
         statusBox.className = "status danger";
@@ -249,7 +276,12 @@
         if (val !== "") {
           statusBox.innerText = "Equipo listo. Presiona Guardar o Enter";
           statusBox.className = "status status-step2";
+        } else {
+          statusBox.innerText = "Ingresa el N° EQUIPO a devolver";
+          statusBox.className = "status";
         }
+      } else {
+        actualizarEstadoBoton();
       }
     });
 
@@ -271,19 +303,10 @@
       }
     });
 
-    inputEquipo.addEventListener("blur", function() {
-      if (modoActual === "retiro" && !inputEquipo.disabled) {
-        const val = limpiarTexto(inputEquipo.value);
-        if (val !== "") {
-          procesarEquipoRetiro();
-        }
-      }
-    });
-
     inputRut.addEventListener("keypress", function(e) {
       if (e.key === "Enter") {
         e.preventDefault();
-        if (inputRut.value.trim() !== "") {
+        if (!btnGuardar.disabled) {
           confirmarYGuardar();
         }
       }
